@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live 3D Audio Visualizer</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; }
+        #overlay {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: white; text-align: center; cursor: pointer;
+            padding: 20px; border: 2px solid white; background: rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="overlay">Click to Start Microphone & Animation</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        let scene, camera, renderer, analyser, dataArray, sphere, points;
+        const overlay = document.getElementById('overlay');
+
+        overlay.addEventListener('click', init);
+
+        function init() {
+            overlay.style.display = 'none';
+
+            // 1. Scene Setup
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 5;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            // 2. Geometry - Ekta Cube ba Sphere toiri kora
+            const geometry = new THREE.IcosahedronGeometry(2, 20);
+            const material = new THREE.MeshPhongMaterial({ 
+                color: 0x00ffcc, 
+                wireframe: true,
+                emissive: 0x112244
+            });
+            sphere = new THREE.Mesh(geometry, material);
+            scene.add(sphere);
+
+            // Light setup
+            const light = new THREE.DirectionalLight(0xffffff, 1);
+            light.position.set(1, 1, 2);
+            scene.add(light);
+            scene.add(new THREE.AmbientLight(0x404040));
+
+            // 3. Audio Setup
+            setupAudio();
+
+            // 4. Animation Loop
+            animate();
+        }
+
+        async function setupAudio() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const source = audioContext.createMediaStreamSource(stream);
+                
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 256; // Frequency resolution
+                source.connect(analyser);
+
+                const bufferLength = analyser.frequencyBinCount;
+                dataArray = new Uint8Array(bufferLength);
+            } catch (err) {
+                console.error("Microphone access denied:", err);
+                alert("Microphone allow na korle animation cholbe na.");
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (analyser) {
+                analyser.getByteFrequencyData(dataArray);
+                
+                // Sound frequency-r average ber kora
+                let sum = 0;
+                for(let i = 0; i < dataArray.length; i++) {
+                    sum += dataArray[i];
+                }
+                const average = sum / dataArray.length;
+                
+                // Sound onujai scale ebong rotation change kora
+                const scale = 1 + (average / 128); 
+                sphere.scale.set(scale, scale, scale);
+                
+                sphere.rotation.x += 0.01;
+                sphere.rotation.y += 0.02;
+
+                // Color change based on intensity
+                sphere.material.color.setHSL(average / 255, 0.8, 0.5);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Window resize handle kora
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
